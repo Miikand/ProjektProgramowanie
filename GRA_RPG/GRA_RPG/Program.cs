@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -46,7 +46,7 @@ namespace Gra_RPG
 
         //hasło użytkownika MariaDB.
         private const string ConnectionString = 
-            "Server=localhost;Port=3305;Database=gra_rpg;User ID=root;Password=;";
+            "Server=localhost;Port=3305;Database=gra_rpg;User ID=root;Password=123;";
 
         public UserManager()
         {
@@ -162,6 +162,212 @@ namespace Gra_RPG
             }
         }
 
+        // Zapisuje postać oraz cały jej ekwipunek.
+        public void SaveCharacter(User user, Character player)
+        {
+            if (user == null || player == null) return;
+
+            // Utrzymujemy zgodność z dotychczasowym zapisem postępu użytkownika.
+            user.Progress.Level = player.Level;
+            user.Progress.Experience = player.Experience;
+
+            try
+            {
+                using (var connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+                    using (var transaction = connection.BeginTransaction())
+                    {
+                        int userId;
+                        using (var userCommand = new MySqlCommand(
+                            "SELECT id FROM users WHERE username = @username",
+                            connection, transaction))
+                        {
+                            userCommand.Parameters.AddWithValue("@username", user.Username);
+                            object result = userCommand.ExecuteScalar();
+                            if (result == null || result == DBNull.Value)
+                                throw new Exception("Nie znaleziono użytkownika w bazie.");
+                            userId = Convert.ToInt32(result);
+                        }
+
+                        using (var characterCommand = new MySqlCommand(
+                            @"INSERT INTO characters
+                                (user_id, character_name, character_class, level, experience, hp, max_hp, attack_power)
+                              VALUES
+                                (@userId, @name, @class, @level, @experience, @hp, @maxHp, @attackPower)
+                              ON DUPLICATE KEY UPDATE
+                                character_name = VALUES(character_name),
+                                character_class = VALUES(character_class),
+                                level = VALUES(level),
+                                experience = VALUES(experience),
+                                hp = VALUES(hp),
+                                max_hp = VALUES(max_hp),
+                                attack_power = VALUES(attack_power)",
+                            connection, transaction))
+                        {
+                            characterCommand.Parameters.AddWithValue("@userId", userId);
+                            characterCommand.Parameters.AddWithValue("@name", player.Name);
+                            characterCommand.Parameters.AddWithValue("@class", player.Class);
+                            characterCommand.Parameters.AddWithValue("@level", player.Level);
+                            characterCommand.Parameters.AddWithValue("@experience", player.Experience);
+                            characterCommand.Parameters.AddWithValue("@hp", player.HP);
+                            characterCommand.Parameters.AddWithValue("@maxHp", player.MaxHP);
+                            characterCommand.Parameters.AddWithValue("@attackPower", player.AttackPower);
+                            characterCommand.ExecuteNonQuery();
+                        }
+
+                        int characterId;
+                        using (var idCommand = new MySqlCommand(
+                            "SELECT id FROM characters WHERE user_id = @userId",
+                            connection, transaction))
+                        {
+                            idCommand.Parameters.AddWithValue("@userId", userId);
+                            characterId = Convert.ToInt32(idCommand.ExecuteScalar());
+                        }
+
+                        using (var deleteCommand = new MySqlCommand(
+                            "DELETE FROM inventory_items WHERE character_id = @characterId",
+                            connection, transaction))
+                        {
+                            deleteCommand.Parameters.AddWithValue("@characterId", characterId);
+                            deleteCommand.ExecuteNonQuery();
+                        }
+
+                        for (int i = 0; i < player.Inventory.Count; i++)
+                        {
+                            Item item = player.Inventory[i];
+                            using (var itemCommand = new MySqlCommand(
+                                @"INSERT INTO inventory_items
+                                    (character_id, item_name, description, power, item_type, sort_order)
+                                  VALUES
+                                    (@characterId, @name, @description, @power, @type, @sortOrder)",
+                                connection, transaction))
+                            {
+                                itemCommand.Parameters.AddWithValue("@characterId", characterId);
+                                itemCommand.Parameters.AddWithValue("@name", item.Name);
+                                itemCommand.Parameters.AddWithValue("@description", item.Description);
+                                itemCommand.Parameters.AddWithValue("@power", item.Power);
+                                itemCommand.Parameters.AddWithValue("@type", (int)item.Type);
+                                itemCommand.Parameters.AddWithValue("@sortOrder", i);
+                                itemCommand.ExecuteNonQuery();
+                            }
+                        }
+
+                        // Zachowujemy też poziom i EXP w dotychczasowej tabeli users.
+                        using (var progressCommand = new MySqlCommand(
+                            "UPDATE users SET level = @level, experience = @experience WHERE id = @userId",
+                            connection, transaction))
+                        {
+                            progressCommand.Parameters.AddWithValue("@level", player.Level);
+                            progressCommand.Parameters.AddWithValue("@experience", player.Experience);
+                            progressCommand.Parameters.AddWithValue("@userId", userId);
+                            progressCommand.ExecuteNonQuery();
+                        }
+
+                        transaction.Commit();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"\\n>>> Błąd zapisywania postaci: {ex.Message} <<<\\n");
+            }
+        }
+
+        // Wczytuje zapisaną postać i jej ekwipunek. Zwraca null, jeśli gracz
+        // nie ma jeszcze utworzonej postaci.
+        public Character LoadCharacter(User user)
+        {
+            if (user == null) return null;
+
+            try
+            {
+                using (var connection = new MySqlConnection(ConnectionString))
+                {
+                    connection.Open();
+
+                    int characterId;
+                    string characterName;
+                    string characterClass;
+                    int level, experience, hp, maxHp, attackPower;
+
+                    using (var command = new MySqlCommand(
+                        @"SELECT c.id, c.character_name, c.character_class, c.level,
+                                 c.experience, c.hp, c.max_hp, c.attack_power
+                          FROM characters c
+                          INNER JOIN users u ON u.id = c.user_id
+                          WHERE u.username = @username
+                          LIMIT 1",
+                        connection))
+                    {
+                        command.Parameters.AddWithValue("@username", user.Username);
+                        using (var reader = command.ExecuteReader())
+                        {
+                            if (!reader.Read()) return null;
+
+                            characterId = reader.GetInt32("id");
+                            characterName = reader.GetString("character_name");
+                            characterClass = reader.GetString("character_class");
+                            level = reader.GetInt32("level");
+                            experience = reader.GetInt32("experience");
+                            hp = reader.GetInt32("hp");
+                            maxHp = reader.GetInt32("max_hp");
+                            attackPower = reader.GetInt32("attack_power");
+                        }
+                    }
+
+                    Character player;
+                    switch (characterClass.ToLower())
+                    {
+                        case "mag":
+                            player = new Mage(characterName);
+                            break;
+                        case "łucznik":
+                        case "lucznik":
+                        case "?ucznik":
+                            player = new Archer(characterName);
+                            break;
+                        case "wojownik":
+                            player = new Warrior(characterName);
+                            break;
+                        default:
+                            throw new Exception("Nieznana klasa zapisanej postaci: " + characterClass);
+                    }
+
+                    player.RestoreSavedStats(level, experience, hp, maxHp, attackPower);
+
+                    using (var itemCommand = new MySqlCommand(
+                        @"SELECT item_name, description, power, item_type
+                          FROM inventory_items
+                          WHERE character_id = @characterId
+                          ORDER BY sort_order, id",
+                        connection))
+                    {
+                        itemCommand.Parameters.AddWithValue("@characterId", characterId);
+                        using (var reader = itemCommand.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                                var item = new Item(
+                                    reader.GetString("item_name"),
+                                    reader.GetString("description"),
+                                    reader.GetInt32("power"),
+                                    (ItemType)reader.GetInt32("item_type"));
+                                player.AddItem(item);
+                            }
+                        }
+                    }
+
+                    return player;
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"\\n>>> Błąd wczytywania postaci: {ex.Message} <<<\\n");
+                return null;
+            }
+        }
+
         public void SaveUsers()
         {
             try
@@ -212,6 +418,42 @@ namespace Gra_RPG
                         connection))
                     {
                         createCommand.ExecuteNonQuery();
+                    }
+
+                    using (var characterTableCommand = new MySqlCommand(
+                        @"CREATE TABLE IF NOT EXISTS characters (
+                            id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                            user_id INT NOT NULL UNIQUE,
+                            character_name VARCHAR(100) NOT NULL,
+                            character_class VARCHAR(50) NOT NULL,
+                            level INT NOT NULL DEFAULT 1,
+                            experience INT NOT NULL DEFAULT 0,
+                            hp INT NOT NULL,
+                            max_hp INT NOT NULL,
+                            attack_power INT NOT NULL,
+                            CONSTRAINT fk_characters_users
+                                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+                          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+                        connection))
+                    {
+                        characterTableCommand.ExecuteNonQuery();
+                    }
+
+                    using (var inventoryTableCommand = new MySqlCommand(
+                        @"CREATE TABLE IF NOT EXISTS inventory_items (
+                            id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                            character_id INT NOT NULL,
+                            item_name VARCHAR(150) NOT NULL,
+                            description TEXT NOT NULL,
+                            power INT NOT NULL,
+                            item_type INT NOT NULL,
+                            sort_order INT NOT NULL DEFAULT 0,
+                            CONSTRAINT fk_inventory_characters
+                                FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+                          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+                        connection))
+                    {
+                        inventoryTableCommand.ExecuteNonQuery();
                     }
 
                     users.Clear();
@@ -388,6 +630,16 @@ namespace Gra_RPG
             }
 
             HP = MaxHP;
+        }
+
+        // Przywraca statystyki postaci odczytane z bazy danych.
+        public void RestoreSavedStats(int level, int experience, int hp, int maxHp, int attackPower)
+        {
+            Level = level;
+            Experience = experience;
+            MaxHP = maxHp;
+            HP = Math.Min(hp, maxHp);
+            AttackPower = attackPower;
         }
 
         public void GainExperience(int experiencePoints)
@@ -744,8 +996,17 @@ namespace Gra_RPG
                             {
                                 loggedIn = true;
                                 Console.WriteLine($"\n>>> Zalogowano jako: {currentUser.Username} <<<\n");
-                                player = menu.CreateCharacter();
-                                menu.ShowTutorial();  // Wywołanie tutorialu po utworzeniu postaci
+                                player = userManager.LoadCharacter(currentUser);
+                                if (player != null)
+                                {
+                                    Console.WriteLine($"\\n>>> Wczytano postać: {player.Name} | Poziom: {player.Level} | EXP: {player.Experience} <<<\\n");
+                                }
+                                else
+                                {
+                                    player = menu.CreateCharacter();
+                                    userManager.SaveCharacter(currentUser, player);
+                                    menu.ShowTutorial();  // Tutorial tylko po utworzeniu nowej postaci
+                                }
                             }
                             break;
                         case "3":
@@ -827,15 +1088,21 @@ namespace Gra_RPG
                             var game = new Game();
                             game.StartBattle(player, selectedEnemy);
                             game.RewardPlayer(player);
+                            userManager.SaveCharacter(currentUser, player);
                             break;
                         case "2":
                             menu.ShowInventoryMenu(player);
+                            userManager.SaveCharacter(currentUser, player);
                             break;
                         case "3":
+                            userManager.SaveCharacter(currentUser, player);
                             loggedIn = false;
+                            currentUser = null;
+                            player = null;
                             Console.WriteLine("\n>>> Wylogowano. <<<");
                             break;
                         case "4":
+                            userManager.SaveCharacter(currentUser, player);
                             exit = true;
                             break;
                         default:
