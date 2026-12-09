@@ -4,12 +4,13 @@ using System.Diagnostics;
 using System.IO;
 using MySqlConnector;
 using System.Linq;
+using System.Text;
 
 namespace Gra_RPG
 {
     // === KLASY ===
 
-    // Klasa przechowuj?ca post?p u?ytkownika (poziom i do?wiadczenie)
+    // Klasa przechowująca postęp użytkownika (poziom i doświadczenie)
     public class UserProgress
     {
         public int Level { get; set; } = 1;
@@ -18,17 +19,16 @@ namespace Gra_RPG
         public void LevelUp()
         {
             Level++;
-            Experience = 0;  // Resetujemy do?wiadczenie po awansie na wy?szy poziom
+            Experience = 0; // Resetujemy doświadczenie po awansie na wyższy poziom
         }
     }
 
-
-    // Klasa reprezentuj?ca u?ytkownika
+    // Klasa reprezentująca użytkownika
     public class User
     {
         public string Username { get; set; }
         public string Password { get; set; }
-        public UserProgress Progress { get; set; }  // Poprawiona referencja do UserProgress, a nie ogólnego typu
+        public UserProgress Progress { get; set; }
 
         public User(string username, string password)
         {
@@ -38,15 +38,14 @@ namespace Gra_RPG
         }
     }
 
-
-    // Klasa zarz?dzaj?ca u?ytkownikami, logowaniem i rejestracj?
+    // Klasa zarządzająca użytkownikami, logowaniem i rejestracją
     public class UserManager
     {
         private List<User> users;
 
-        //hasło użytkownika MariaDB.
-        private const string ConnectionString = 
-            "Server=localhost;Port=3305;Database=gra_rpg;User ID=root;Password=;";
+        // Hasło użytkownika MariaDB.
+        private const string ConnectionString =
+            "Server=localhost;Port=3306;Database=gra_rpg;User ID=root;Password=123;";
 
         public UserManager()
         {
@@ -150,6 +149,17 @@ namespace Gra_RPG
                                 }
                             };
 
+                            var existing = users.FirstOrDefault(u => u.Username == user.Username);
+                            if (existing != null)
+                            {
+                                existing.Progress.Level = user.Progress.Level;
+                                existing.Progress.Experience = user.Progress.Experience;
+                            }
+                            else
+                            {
+                                users.Add(user);
+                            }
+
                             return user;
                         }
                     }
@@ -248,7 +258,7 @@ namespace Gra_RPG
         }
     }
 
-    // Klasa reprezentuj?ca przedmiot
+    // Klasa reprezentująca przedmiot
     public class Item
     {
         public string Name { get; set; }
@@ -298,7 +308,6 @@ namespace Gra_RPG
             if (HP < 0) HP = 0;
         }
 
-
         public bool IsDefeated()
         {
             return HP <= 0;
@@ -329,7 +338,7 @@ namespace Gra_RPG
         {
             if (index < 0 || index >= Inventory.Count)
             {
-                Console.WriteLine("\n>>> Nieprawid?owy wybór. <<<");
+                Console.WriteLine("\n>>> Nieprawidłowy wybór. <<<");
                 return;
             }
 
@@ -337,14 +346,14 @@ namespace Gra_RPG
             if (item.Type == ItemType.HealthPotion)
             {
                 HP = Math.Min(MaxHP, HP + item.Power);
-                Console.WriteLine($"\n>>> U?yto {item.Name}. Odzyskano {item.Power} HP. Aktualne HP: {HP}/{MaxHP} <<<\n");
+                Console.WriteLine($"\n>>> Użyto {item.Name}. Odzyskano {item.Power} HP. Aktualne HP: {HP}/{MaxHP} <<<\n");
                 Inventory.RemoveAt(index);
             }
             else if (item.Type == ItemType.Weapon)
             {
-                Console.WriteLine($"\n>>> U?yto {item.Name}. Atak zwi?kszony o {item.Power}. <<<");
+                Console.WriteLine($"\n>>> Użyto {item.Name}. Atak zwiększony o {item.Power}. <<<");
                 AttackPower += item.Power;
-                Inventory.RemoveAt(index); // Usu? przedmiot po u?yciu
+                Inventory.RemoveAt(index); // Usuń przedmiot po użyciu
             }
         }
 
@@ -355,19 +364,17 @@ namespace Gra_RPG
         }
     }
 
-    // Klasa reprezentuj?ca posta? gracza
+    // Klasa reprezentująca postać gracza
     public class Character : Entity
     {
         public string Class { get; set; }
         public int Experience { get; set; }
-        public new int Level { get; set; }
 
-        public Character(string name, string charClass)
-            : base(name, 1, 100, 10)
+        public Character(string name, string charClass, int startLevel = 1, int startExperience = 0)
+            : base(name, startLevel, 100, 10)
         {
             Class = charClass;
-            Experience = 0;
-            Level = 1;
+            Experience = startExperience;
 
             switch (Class.ToLower())
             {
@@ -375,7 +382,7 @@ namespace Gra_RPG
                     MaxHP = 80;
                     AttackPower = 20;
                     break;
-                case "?ucznik":
+                case "łucznik":
                     MaxHP = 100;
                     AttackPower = 15;
                     break;
@@ -394,18 +401,18 @@ namespace Gra_RPG
         {
             Experience += experiencePoints;
 
-            // Sprawdzamy, czy do?wiadczenie przekroczy?o 100, co powoduje awans na poziom
+            // Sprawdzamy, czy doświadczenie przekroczyło 100, co powoduje awans na poziom
             while (Experience >= 100)
             {
-                Experience -= 100; // Zmniejszamy do?wiadczenie o 100
-                Level++;  // Zwi?kszamy poziom postaci
+                Experience -= 100; // Zmniejszamy doświadczenie o 100
+                Level++; // Zwiększamy poziom postaci
 
-                // Zwi?kszenie HP i obra?e? o 1% na ka?dym poziomie
+                // Zwiększenie HP i obrażeń o 1% na każdym poziomie
                 MaxHP = (int)(MaxHP * 1.01);
                 AttackPower = (int)(AttackPower * 1.01);
 
-                // Wy?wietlamy informacj? o awansie
-                Console.WriteLine($"\n>>> {Name} osi?gn?? nowy poziom! Poziom: {Level} <<<");
+                // Wyświetlamy informację o awansie
+                Console.WriteLine($"\n>>> {Name} osiągnął nowy poziom! Poziom: {Level} <<<");
                 Console.WriteLine($">>> Maksymalne HP: {MaxHP}, Moc ataku: {AttackPower} <<<");
             }
         }
@@ -414,27 +421,23 @@ namespace Gra_RPG
     // Polimorficzne podklasy dla postaci gracza
     public class Mage : Character
     {
-        public Mage(string name) : base(name, "mag") { }
+        public Mage(string name, int level = 1, int exp = 0) : base(name, "mag", level, exp) { }
         public override void SpecialAbility() => Console.WriteLine($"{Name} rzuca potężny czar obszarowy!");
     }
 
     public class Archer : Character
     {
-        public Archer(string name) : base(name, "?ucznik") { }
+        public Archer(string name, int level = 1, int exp = 0) : base(name, "łucznik", level, exp) { }
         public override void SpecialAbility() => Console.WriteLine($"{Name} wypuszcza deszcz strzał!");
     }
 
     public class Warrior : Character
     {
-        public Warrior(string name) : base(name, "wojownik") { }
+        public Warrior(string name, int level = 1, int exp = 0) : base(name, "wojownik", level, exp) { }
         public override void SpecialAbility() => Console.WriteLine($"{Name} wykonuje potężne uderzenie tarczą!");
     }
 
-
-
-
-
-    // Klasa reprezentuj?ca przeciwnika
+    // Klasa reprezentująca przeciwnika
     public class Enemy : Entity
     {
         protected static Random random = new Random();
@@ -445,15 +448,14 @@ namespace Gra_RPG
         public Enemy(string name, int level, int maxHP, int attackPower)
             : base(name, level, maxHP, attackPower)
         {
-            // Przypisanie specyficznych ataków do przeciwnika
             attackTypes = new Dictionary<string, (int, int)>();
         }
 
         // Skalowanie statystyk przeciwnika na podstawie poziomu
         public void ScaleStats()
         {
-            MaxHP = (int)(MaxHP * (1 + 0.01 * Level));  // HP rośnie o 1% na poziom
-            AttackPower = (int)(AttackPower * (1 + 0.01 * Level));  // Obrażenia rosną o 1% na poziom
+            MaxHP = (int)(MaxHP * (1 + 0.01 * Level)); // HP rośnie o 1% na poziom
+            AttackPower = (int)(AttackPower * (1 + 0.01 * Level)); // Obrażenia rosną o 1% na poziom
         }
 
         // Przypisanie ataków do przeciwnika
@@ -504,7 +506,7 @@ namespace Gra_RPG
         public override void SpecialAbility() => Console.WriteLine($"{Name} zieje potężnym ogniem na całą planszę!");
     }
 
-    // Klasa odpowiedzialna za wy?wietlanie menu
+    // Klasa odpowiedzialna za wyświetlanie menu
     public class Menu
     {
         public void ShowTutorial()
@@ -521,70 +523,70 @@ namespace Gra_RPG
             Console.WriteLine("\nNaciśnij dowolny klawisz, aby kontynuować...");
             Console.ReadKey();
         }
+
         public void ShowAuthMenu()
         {
             Console.WriteLine("\n=== Menu Logowania ===");
-            Console.WriteLine("1. Zarejestruj u?ytkownika");
-            Console.WriteLine("2. Zaloguj si?");
-            Console.WriteLine("3. Wyjd?");
-            Console.Write("Wybierz opcj?: ");
+            Console.WriteLine("1. Zarejestruj użytkownika");
+            Console.WriteLine("2. Zaloguj się");
+            Console.WriteLine("3. Wyjdź");
+            Console.Write("Wybierz opcję: ");
         }
 
         public void ShowMainMenu()
         {
-            Console.WriteLine("\n=== G?ówne Menu ===");
-            Console.WriteLine("1. Rozpocznij bitw?");
-            Console.WriteLine("2. Zarz?dzaj ekwipunkiem");
-            Console.WriteLine("3. Wyloguj si?");
-            Console.WriteLine("4. Wyjd? z gry");
-            Console.Write("Wybierz opcj?: ");
+            Console.WriteLine("\n=== Główne Menu ===");
+            Console.WriteLine("1. Rozpocznij bitwę");
+            Console.WriteLine("2. Zarządzaj ekwipunkiem");
+            Console.WriteLine("3. Wyloguj się");
+            Console.WriteLine("4. Wyjdź z gry");
+            Console.Write("Wybierz opcję: ");
         }
 
         public void ShowInventoryMenu(Character player)
         {
             Console.WriteLine("\n=== Ekwipunek ===");
             player.DisplayInventory();
-            Console.WriteLine("\nWybierz przedmiot do u?ycia lub naci?nij '0' aby wróci?:");
+            Console.WriteLine("\nWybierz przedmiot do użycia lub naciśnij '0' aby wrócić:");
             string choice = Console.ReadLine()?.Trim();
 
             if (int.TryParse(choice, out int itemIndex) && itemIndex > 0 && itemIndex <= player.Inventory.Count)
             {
-                player.UseItem(itemIndex - 1); // Indeksowanie zaczyna si? od 1, wi?c odejmujemy 1
+                player.UseItem(itemIndex - 1); // Indeksowanie zaczyna się od 1, więc odejmujemy 1
             }
             else if (choice == "0")
             {
-                return; // Wraca do g?ównego menu
+                return; // Wraca do głównego menu
             }
             else
             {
-                Console.WriteLine("\n>>> Nieprawid?owy wybór. <<<");
+                Console.WriteLine("\n>>> Nieprawidłowy wybór. <<<");
             }
         }
 
-        public Character CreateCharacter()
+        public Character CreateCharacter(int startLevel = 1, int startExperience = 0)
         {
             Console.WriteLine("\n=== Tworzenie Postaci ===");
-            Console.Write("Podaj nazw? postaci: ");
+            Console.Write("Podaj nazwę postaci: ");
             string name = Console.ReadLine()?.Trim();
 
-            Console.WriteLine("Wybierz klas? postaci:");
+            Console.WriteLine("Wybierz klasę postaci:");
             Console.WriteLine("1. Mag");
-            Console.WriteLine("2. ?ucznik");
+            Console.WriteLine("2. Łucznik");
             Console.WriteLine("3. Wojownik");
-            Console.Write("Wybierz opcj?: ");
+            Console.Write("Wybierz opcję: ");
 
             string classChoice = Console.ReadLine()?.Trim();
 
-            // Użycie polimorfizmu przy tworzeniu instancji obiektów klasy pochodnej
             Character newCharacter = classChoice switch
             {
-                "1" => new Mage(name),
-                "2" => new Archer(name),
-                "3" => new Warrior(name),
-                _ => throw new ArgumentException("Nieprawid?owy wybór klasy postaci")
+                "1" => new Mage(name, startLevel, startExperience),
+                "2" => new Archer(name, startLevel, startExperience),
+                "3" => new Warrior(name, startLevel, startExperience),
+                _ => throw new ArgumentException("Nieprawidłowy wybór klasy postaci")
             };
 
-            Console.WriteLine($"\n>>> Utworzono posta?: {name}, Klasa: {newCharacter.Class} <<<\n");
+            Console.WriteLine($"\n>>> Utworzono postać: {name}, Klasa: {newCharacter.Class} <<<\n");
             return newCharacter;
         }
     }
@@ -598,11 +600,9 @@ namespace Gra_RPG
         {
             Console.WriteLine("\n=== Rozpoczęcie walki ===");
 
-            // Polimorficzne użycie metody specjalnej jeśli istnieje
             player.SpecialAbility();
             enemy.SpecialAbility();
 
-            // Upewniamy się, że przeciwnik ma zdefiniowane ataki, jeśli nie pochodzi ze specjalnej klasy
             if (enemy.Name == "Ork")
             {
                 enemy.SetAttacks(new List<(string, int, int)> { ("Młot", 8, 15), ("Rage", 10, 20) });
@@ -623,18 +623,17 @@ namespace Gra_RPG
             {
                 enemy.SetAttacks(new List<(string, int, int)> { ("Kula Ognia", 21, 31), ("Zamrożenie", 17, 27) });
             }
-            else if (enemy.Name == "minotaur")
+            else if (enemy.Name == "Minotaur")
             {
                 enemy.SetAttacks(new List<(string, int, int)> { ("Rogaty atak", 23, 33), ("Szalony bieg", 19, 30) });
             }
-            else if (enemy.Name == "demon")
+            else if (enemy.Name == "Demon")
             {
                 enemy.SetAttacks(new List<(string, int, int)> { ("Ognisty wybuch", 28, 40), ("Cios piekielny", 30, 35) });
             }
 
-            enemy.ScaleStats();  // Skalowanie statystyk przeciwnika przed każdą walką
+            enemy.ScaleStats(); // Skalowanie statystyk przeciwnika przed każdą walką
 
-            // Walka
             while (!player.IsDefeated() && !enemy.IsDefeated())
             {
                 Console.WriteLine($"\n{player.Name}: {player.HP}/{player.MaxHP} HP");
@@ -649,7 +648,7 @@ namespace Gra_RPG
                 switch (action)
                 {
                     case "1":
-                        int playerDamage = random.Next(player.AttackPower - 5, player.AttackPower + 5);
+                        int playerDamage = random.Next(Math.Max(1, player.AttackPower - 5), player.AttackPower + 5);
                         enemy.TakeDamage(playerDamage);
                         Console.WriteLine($"\n>>> Zadałeś {playerDamage} obrażeń przeciwnikowi! <<<");
                         break;
@@ -658,7 +657,7 @@ namespace Gra_RPG
                         Console.Write("Wybierz przedmiot do użycia (numer): ");
                         if (int.TryParse(Console.ReadLine(), out int itemIndex))
                         {
-                            player.UseItem(itemIndex - 1); // Indeksowanie zaczyna się od 1, więc odejmujemy 1
+                            player.UseItem(itemIndex - 1);
                         }
                         else
                         {
@@ -672,7 +671,6 @@ namespace Gra_RPG
 
                 if (!enemy.IsDefeated())
                 {
-                    // Polimorficzne wywołanie ataku przeciwnika
                     string enemyAttack = enemy.GetRandomAttack(out damage);
                     player.TakeDamage(damage);
                     Console.WriteLine($"\n>>> {enemy.Name} użył ataku: {enemyAttack} i zadał {damage} obrażeń! <<<");
@@ -686,16 +684,15 @@ namespace Gra_RPG
             else
             {
                 Console.WriteLine("\n>>> Pokonałeś przeciwnika! <<<");
-                player.GainExperience(50);  // Dodawanie doświadczenia po wygranej walce
+                player.GainExperience(50); // Dodawanie doświadczenia po wygranej walce
             }
         }
 
-
         public void RewardPlayer(Character player)
         {
-            Console.WriteLine("\n=== ?upy po walce ===");
+            Console.WriteLine("\n=== Łupy po walce ===");
 
-            // 75% szans na mikstur?
+            // 75% szans na miksturę
             if (random.Next(100) < 75)
             {
                 Item potion = new Item("Mikstura Zdrowia", "Przywraca 50 HP.", 50, ItemType.HealthPotion);
@@ -703,21 +700,24 @@ namespace Gra_RPG
                 Console.WriteLine($">>> Otrzymano: {potion.Name} - {potion.Description}");
             }
 
-            // 20% szans na now? bro?
+            // 20% szans na nową broń
             if (random.Next(100) < 20)
             {
-                Item weapon = new Item("Miecz", "Zwi?ksza moc ataku.", 10, ItemType.Weapon);
+                Item weapon = new Item("Miecz", "Zwiększa moc ataku.", 10, ItemType.Weapon);
                 player.AddItem(weapon);
                 Console.WriteLine($">>> Otrzymano: {weapon.Name} - {weapon.Description}");
             }
         }
     }
 
-    // Klasa g?ówna gry
+    // Klasa główna gry
     class Program
     {
         static void Main(string[] args)
         {
+            Console.OutputEncoding = Encoding.UTF8;
+            Console.InputEncoding = Encoding.UTF8;
+
             UserManager userManager = new UserManager();
             userManager.LoadUsers();
             Menu menu = new Menu();
@@ -744,8 +744,8 @@ namespace Gra_RPG
                             {
                                 loggedIn = true;
                                 Console.WriteLine($"\n>>> Zalogowano jako: {currentUser.Username} <<<\n");
-                                player = menu.CreateCharacter();
-                                menu.ShowTutorial();  // Wywołanie tutorialu po utworzeniu postaci
+                                player = menu.CreateCharacter(currentUser.Progress.Level, currentUser.Progress.Experience);
+                                menu.ShowTutorial(); // Wywołanie tutorialu po utworzeniu postaci
                             }
                             break;
                         case "3":
@@ -764,7 +764,6 @@ namespace Gra_RPG
                     switch (choice)
                     {
                         case "1":
-                            // Polimorficzne obiekty przeciwników
                             Enemy enemy1 = new Goblin();
                             var enemy2 = new Enemy("Ork", 2, 70, 15);
                             Enemy enemy3 = new Dragon();
@@ -772,10 +771,9 @@ namespace Gra_RPG
                             var enemy5 = new Enemy("Szkielet", 5, 90, 25);
                             var enemy6 = new Enemy("Zombiak", 6, 95, 27);
                             var enemy7 = new Enemy("Czarodziej", 7, 100, 30);
-                            var enemy8 = new Enemy("minotaur", 5, 105, 33);
-                            var enemy9 = new Enemy("demon", 3, 300, 35);
+                            var enemy8 = new Enemy("Minotaur", 5, 105, 33);
+                            var enemy9 = new Enemy("Demon", 3, 300, 35);
 
-                            // Wybór przeciwnika do walki
                             Console.WriteLine("Wybierz przeciwnika do walki:");
                             Console.WriteLine("1. Goblin");
                             Console.WriteLine("2. Ork");
@@ -821,21 +819,40 @@ namespace Gra_RPG
                                     break;
                                 default:
                                     Console.WriteLine("\n>>> Nieprawidłowy wybór. <<<");
-                                    continue; // Powrót do głównego menu
+                                    continue;
                             }
 
                             var game = new Game();
                             game.StartBattle(player, selectedEnemy);
                             game.RewardPlayer(player);
+
+                            if (currentUser != null)
+                            {
+                                currentUser.Progress.Level = player.Level;
+                                currentUser.Progress.Experience = player.Experience;
+                            }
                             break;
                         case "2":
                             menu.ShowInventoryMenu(player);
                             break;
                         case "3":
+                            if (currentUser != null && player != null)
+                            {
+                                currentUser.Progress.Level = player.Level;
+                                currentUser.Progress.Experience = player.Experience;
+                                userManager.SaveUsers();
+                            }
                             loggedIn = false;
+                            currentUser = null;
+                            player = null;
                             Console.WriteLine("\n>>> Wylogowano. <<<");
                             break;
                         case "4":
+                            if (currentUser != null && player != null)
+                            {
+                                currentUser.Progress.Level = player.Level;
+                                currentUser.Progress.Experience = player.Experience;
+                            }
                             exit = true;
                             break;
                         default:

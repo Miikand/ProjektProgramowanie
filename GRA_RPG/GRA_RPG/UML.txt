@@ -1,0 +1,142 @@
+@startuml
+skinparam classAttributeIconSize 0
+left to right direction
+
+class Program {
+  - {static} Main(args : string[]) : void
+}
+
+class UserManager {
+  - users : List<User>
+  - {static} ConnectionString : string
+  + UserManager()
+  + RegisterUser() : void
+  + LoginUser() : User
+  + SaveUsers() : void
+  + LoadUsers() : void
+}
+
+class User {
+  + Username : string
+  + Password : string
+  + Progress : UserProgress
+  + User(username : string, password : string)
+}
+
+class UserProgress {
+  + Level : int
+  + Experience : int
+  + LevelUp() : void
+}
+
+class Menu {
+  + ShowTutorial() : void
+  + ShowAuthMenu() : void
+  + ShowMainMenu() : void
+  + ShowInventoryMenu(player : Character) : void
+  + CreateCharacter(startLevel : int = 1, startExperience : int = 0) : Character
+}
+
+class Game {
+  - random : Random
+  + StartBattle(player : Character, enemy : Enemy) : void
+  + RewardPlayer(player : Character) : void
+}
+
+enum ItemType {
+  Weapon
+  HealthPotion
+}
+
+class Item {
+  + Name : string
+  + Description : string
+  + Power : int
+  + Type : ItemType
+  + Item(name : string, description : string, power : int, type : ItemType)
+}
+
+abstract class Entity {
+  + Name : string
+  + Level : int
+  + HP : int
+  + MaxHP : int
+  + AttackPower : int
+  + Inventory : List<Item>
+  + Entity(name : string, level : int, maxHP : int, attackPower : int)
+  + TakeDamage(damage : int) : void
+  + IsDefeated() : bool
+  + AddItem(item : Item) : void
+  + DisplayInventory() : void
+  + UseItem(index : int) : void
+  + {abstract} SpecialAbility() : void
+}
+
+class Character {
+  + Class : string
+  + Experience : int
+  + Character(name : string, charClass : string, startLevel : int = 1, startExperience : int = 0)
+  + GainExperience(experiencePoints : int) : void
+}
+
+class Mage {
+  + Mage(name : string, level : int = 1, exp : int = 0)
+  + SpecialAbility() : void
+}
+
+class Archer {
+  + Archer(name : string, level : int = 1, exp : int = 0)
+  + SpecialAbility() : void
+}
+
+class Warrior {
+  + Warrior(name : string, level : int = 1, exp : int = 0)
+  + SpecialAbility() : void
+}
+
+class Enemy {
+  # {static} random : Random
+  # attackTypes : Dictionary<string, (int minDamage, int maxDamage)>
+  + Enemy(name : string, level : int, maxHP : int, attackPower : int)
+  + ScaleStats() : void
+  + SetAttacks(attacks : List<(string, int, int)>) : void
+  + GetRandomAttack(out damage : int) : string
+}
+
+class Goblin {
+  + Goblin()
+  + GetRandomAttack(out damage : int) : string
+}
+
+class Dragon {
+  + Dragon()
+  + SpecialAbility() : void
+}
+
+' Dziedziczenie
+Entity <|-- Character
+Entity <|-- Enemy
+Character <|-- Mage
+Character <|-- Archer
+Character <|-- Warrior
+Enemy <|-- Goblin
+Enemy <|-- Dragon
+
+' Kompozycja i agregacja
+User "1" *-- "1" UserProgress : posiada
+UserManager "1" o-- "*" User : zarządza
+Entity "1" o-- "*" Item : ekwipunek
+Item --> ItemType : typ
+
+' Zależności
+Program ..> UserManager : używa
+Program ..> Menu : używa
+Program ..> Game : używa
+Program ..> User : używa
+Program ..> Character : używa
+Program ..> Enemy : używa
+Menu ..> Character : tworzy / obsługuje
+Game ..> Character : walczy / nagradza
+Game ..> Enemy : walczy
+Game ..> Item : tworzy łupy
+@enduml
